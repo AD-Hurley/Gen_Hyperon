@@ -104,16 +104,34 @@ void genHyperon(TString HypName = "lambda", Double_t beamPol = -1, Int_t numEven
 	remollGenericDetectorHit_t ehit, pihit, phit, khit;
 	Double_t fdet = 9999;
 	
-	TFile *outFile = new TFile(Form("gen_%s_pol_%.2f_n%d_piThMax_%.2f_remollInput.root",HypName.Data(),beamPol,numEvents,maxPionTheta_Lab),"RECREATE");
+	TFile *outFile = TFile::Open(Form("gen_%s_pol_%.2f_n%d_piThMax_%.2f_remollInput.root",HypName.Data(),beamPol,numEvents,maxPionTheta_Lab),"RECREATE");
+	
+	
+	outFile->cd();
 	
 	TTree *outTree = new TTree("T","Hyperon Events");
 	TBranch *b_rate = outTree->Branch("rate", &newrate);
 	TBranch *b_ev = outTree->Branch("ev", &newev);
 	TBranch *b_hit = outTree->Branch("hit", &newhit);
 	
-	TH1D *hQ2 = new TH1D("hQ2","hQ2; Q^{2} (GeV^{2})",100,0,25);
-	TH1D *hW2 = new TH1D("hW2","hW2; W^{2} (GeV^{2})",100,0,25);
+	TFile *plotsFile = TFile::Open(Form("plots_%s_pol_%.2f_n%d_piThMax_%.2f.root",HypName.Data(),beamPol,numEvents,maxPionTheta_Lab),"RECREATE");
 	
+	plotsFile->cd();
+	
+	TH1D *hQ2_all = new TH1D("hQ2_all","hQ2; Q^{2} (GeV^{2})",100,0,25);
+	TH1D *hW2_all = new TH1D("hW2_all","hW2; W^{2} (GeV^{2})",100,0,25);
+	TH2D *hCosThetaK_W2_all = new TH2D("hCosThetaK_all","cos(#theta_{K, CM}) v W^{2}; cos(#theta_{K, CM}); W^{2}",360,-1,1,360,0,25);
+	TH2D *hCosThetaPi_P_Hel_all = new TH2D("hCosThetaPi_P_Hel_all","cos(#theta_{#pi, Hel}) v |p_{#pi, Hel}|; cos(#theta_{#pi, Hel}); |p_{#pi, Hel}|",360,-1,1,360,0,4);
+	TH2D *hCosThetaPi_P_CM_all = new TH2D("hCosThetaPi_P_CM_all","cos(#theta_{#pi, CM}) v |p_{#pi, CM}|; cos(#theta_{#pi, CM}); |p_{#pi, CM}|",360,-1,1,360,0,4);
+	TH2D *hcosThetaPi_P_Lab_all = new TH2D("hcosThetaPi_P_Lab_all","cos(#theta_{#pi, Lab}) v |p_{#pi, Lab}|; cos(#theta_{#pi, Lab}); |p_{#pi, Lab}|",360,-1,1,360,0,4);
+	
+	TH1D *hQ2_cut = new TH1D("hQ2_cut","hQ2; Q^{2} (GeV^{2})",100,0,25);
+	TH1D *hW2_cut = new TH1D("hW2_cut","hW2; W^{2} (GeV^{2})",100,0,25);
+	TH2D *hCosThetaK_W2_cut = new TH2D("hCosThetaK_cut","cos(#theta_{K, CM}) v W^{2}; cos(#theta_{K, CM}); W^{2}",360,-1,1,360,0,25);
+	TH2D *hCosThetaPi_P_Hel_cut = new TH2D("hCosThetaPi_P_Hel_cut","cos(#theta_{#pi, Hel}) v |p_{#pi, Hel}|; cos(#theta_{#pi, Hel}); |p_{#pi, Hel}|",360,-1,1,360,0,4);
+	TH2D *hCosThetaPi_P_CM_cut = new TH2D("hCosThetaPi_P_CM_cut","cos(#theta_{#pi, CM}) v |p_{#pi, CM}|; cos(#theta_{#pi, CM}); |p_{#pi, CM}|",360,-1,1,360,0,4);
+	TH2D *hcosThetaPi_P_Lab_cut = new TH2D("hcosThetaPi_P_Lab_cut","cos(#theta_{#pi, Lab}) v |p_{#pi, Lab}|; cos(#theta_{#pi, Lab}); |p_{#pi, Lab}|",360,-1,1,360,0,4);
+		
 	
 	//--------------------------------------Generator options----------------------------------
 	// To-Do: make into arguement values
@@ -197,7 +215,7 @@ void genHyperon(TString HypName = "lambda", Double_t beamPol = -1, Int_t numEven
 	TRandom3 r;
 	
 	//Kinematic variables
-	Double_t recoilE, Q2_max, Q2, W2, epsilon, gamma, theta_e, phi_e, theta_K, phi_K, theta_p, phi_p, CM_Momentum, kaonE_CM, HyperonE_CM, HyperonDecayLength;
+	Double_t recoilE, Q2_max, Q2, W2, epsilon, gamma, theta_e, phi_e, theta_K, phi_K, theta_p_prime, theta_p, phi_p, CM_Momentum, kaonE_CM, HyperonE_CM, HyperonDecayLength;
 	//std::array<Double_t,2> K_angles; //To-Do: might not need To-Do it this way	
 	
 	//Four vectors
@@ -206,7 +224,7 @@ void genHyperon(TString HypName = "lambda", Double_t beamPol = -1, Int_t numEven
 	//Three vectors
 	TVector3 vecBoost_CMtoLab, vecBoost_HeltoCM, vecPrimaryVertex, vecSecondaryVertex;
 	
-	TF1 *fDecay = new TF1("fDecay", "1 - [0]*[1]*x",-1,1);
+	TF1 *fDecay = new TF1("fDecay", "1 + [0]*[1]*x",-1,1);
 	fDecay->SetParameter(0, decayAlpha);
 	fDecay->SetParameter(1, transferPol.Mag());
 	
@@ -239,7 +257,9 @@ void genHyperon(TString HypName = "lambda", Double_t beamPol = -1, Int_t numEven
 			
 			//Set Helicity Frame 4-vectors
 			phi_p = 2*TMath::Pi()*(r.Rndm() - 0.5);
-			theta_p = fDecay->GetRandom() + transferPol.Theta();
+			theta_p_prime = acos(fDecay->GetRandom());
+			theta_p = theta_p_prime + transferPol.Theta();
+			
 			//----To-Do: rotate theta to helicity frame proper
 			
 			
@@ -253,6 +273,7 @@ void genHyperon(TString HypName = "lambda", Double_t beamPol = -1, Int_t numEven
 			vecRecoilProton_Hel.SetPxPyPzE(helMomentum*cos(phi_p)*sin(theta_p),helMomentum*sin(phi_p)*sin(theta_p),helMomentum*cos(theta_p),proton_helE);
 			vecPion_Hel.SetE(pion_helE);
 			vecPion_Hel.SetVect(-1*vecRecoilProton_Hel.Vect());
+			
 			
 			// Set CM 4-vectors
 			CM_Momentum = std::sqrt(std::pow(W2 + std::pow(kaon_mass,2) - std::pow(hyperon_mass,2),2) - 4*W2*std::pow(kaon_mass,2))/(2*std::sqrt(W2));
@@ -290,7 +311,13 @@ void genHyperon(TString HypName = "lambda", Double_t beamPol = -1, Int_t numEven
 			vecPion_Lab.Boost(vecBoost_CMtoLab);
 			vecRecoilProton_Lab.Boost(vecBoost_CMtoLab);
 			
-			
+			hQ2_all->Fill(Q2);
+			hW2_all->Fill(W2);
+			hCosThetaK_W2_all->Fill(vecKaon_CM.CosTheta(),W2);
+			hCosThetaPi_P_Hel_all->Fill(vecPion_Hel.CosTheta(),vecPion_CM.P());
+			hCosThetaPi_P_CM_all->Fill(vecPion_CM.CosTheta(),vecPion_CM.P());
+			hcosThetaPi_P_Lab_all->Fill(vecPion_Lab.CosTheta(),vecPion_Lab.P());
+									
 		}while(vecPion_Lab.Theta() > maxPionTheta_Lab);	
 		
 		//Sample Target Vertex
@@ -304,8 +331,12 @@ void genHyperon(TString HypName = "lambda", Double_t beamPol = -1, Int_t numEven
 			
 						
 		//write event to remoll format tree
-		hQ2->Fill(Q2);
-		hW2->Fill(W2);
+		hQ2_cut->Fill(Q2);
+		hW2_cut->Fill(W2);
+		hCosThetaK_W2_cut->Fill(vecKaon_CM.CosTheta(),W2);
+		hCosThetaPi_P_Hel_cut->Fill(vecPion_Hel.CosTheta(),vecPion_Hel.P());
+		hCosThetaPi_P_CM_cut->Fill(vecPion_CM.CosTheta(),vecPion_CM.P());
+		hcosThetaPi_P_Lab_cut->Fill(vecPion_Lab.CosTheta(),vecPion_Lab.P());
 			
 		newev->A = cos(theta_p);
 		newev->Am = vecPion_CM.CosTheta();
@@ -358,14 +389,35 @@ void genHyperon(TString HypName = "lambda", Double_t beamPol = -1, Int_t numEven
 		outTree->Fill();
 		newhit->clear();
 		
-		std::cout << "event " << i << " accepted" << std::endl;
-			
+		//if(i%100 == 100){
+			//std::cout << "event " << i << " accepted" << std::endl;
+		//}
 	}
 	
+	outFile->cd();
+	
 	outTree->Write();
-	hQ2->Write();
-	hW2->Write();
 	outFile->Close();
+	delete outFile;
+	
+	
+	plotsFile->cd();
+	
+	hQ2_all->Write();
+	hW2_all->Write();
+	hCosThetaK_W2_all->Write();
+	hCosThetaPi_P_Hel_all->Write();
+	hCosThetaPi_P_CM_all->Write();
+	hcosThetaPi_P_Lab_all->Write();
+	
+	hQ2_cut->Write();
+	hW2_cut->Write();
+	hCosThetaK_W2_cut->Write();
+	hCosThetaPi_P_Hel_cut->Write();
+	hCosThetaPi_P_CM_cut->Write();
+	hcosThetaPi_P_Lab_cut->Write();
+	
+	plotsFile->Close();
 	
 	std::cout << "number of events thrown = " << numThrownEvents << std::endl;
 	/*
