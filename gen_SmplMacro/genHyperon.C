@@ -69,7 +69,7 @@ Double_t genThetaK(Double_t W2, TString HypName){
 			par[1] = ((Egamma < 1.9)?1:0)*(-0.7623 + 1.66*Egamma - 0.4914*std::pow(Egamma,2)) + ((Egamma >=1.9)?1:0)*(exp(7.054-3.948*Egamma));
 			par[2] = ((Egamma < 2.1)?1:0)*(-3.581 + 4.489*Egamma - 1.137*std::pow(Egamma,2)) + ((Egamma >= 2.1)?1:0)*exp(5.742 - 2.819*Egamma);
 			par[3] = ((Egamma < 1.78)?1:0)*(2.582 - 3.366*Egamma + 0.9209*std::pow(Egamma,2)) + ((Egamma >= 1.78)?1:0)*(0.778)*(1-exp(5.58 - 2.871*Egamma));
-			par[4] = ((Egamma < 2.09)?1:0)*(0.8472 - 1.1185*Egamma + 0.299*std::pow(Egamma,2)) + ((Egamma >= 2.09)?1:0)*(0.9943)*(exp(4.945 - 2.28*Egamma));
+			par[4] = ((Egamma < 2.09)?1:0)*(0.8472 - 1.1185*Egamma + 0.299*std::pow(Egamma,2)) + ((Egamma >= 2.09)?1:0)*(0.9943)*(1-exp(4.945 - 2.28*Egamma));
 		}
 	}
 	if(HypName == "sigma"){
@@ -104,7 +104,7 @@ void genHyperon(TString HypName = "lambda", Double_t beamPol = -1, Int_t numEven
 	remollGenericDetectorHit_t ehit, pihit, phit, khit;
 	Double_t fdet = 9999;
 	
-	TFile *outFile = TFile::Open(Form("gen_%s_pol_%.2f_n%d_piThMax_%.2f_remollInput.root",HypName.Data(),beamPol,numEvents,maxPionTheta_Lab),"RECREATE");
+	TFile *outFile = TFile::Open(Form("remollInput_%s_pol_%.2f_n%d_ThPiMax_%.2f.root",HypName.Data(),beamPol,numEvents,maxPionTheta_Lab),"RECREATE");
 	
 	
 	outFile->cd();
@@ -114,7 +114,7 @@ void genHyperon(TString HypName = "lambda", Double_t beamPol = -1, Int_t numEven
 	TBranch *b_ev = outTree->Branch("ev", &newev);
 	TBranch *b_hit = outTree->Branch("hit", &newhit);
 	
-	TFile *plotsFile = TFile::Open(Form("plots_%s_pol_%.2f_n%d_piThMax_%.2f.root",HypName.Data(),beamPol,numEvents,maxPionTheta_Lab),"RECREATE");
+	TFile *plotsFile = TFile::Open(Form("plots_%s_pol_%.2f_n%d_ThPiMax_%.2f.root",HypName.Data(),beamPol,numEvents,maxPionTheta_Lab),"RECREATE");
 	
 	plotsFile->cd();
 	
@@ -150,6 +150,8 @@ void genHyperon(TString HypName = "lambda", Double_t beamPol = -1, Int_t numEven
 	Double_t pion_mass = 0.140;
 	Double_t decayAlpha = 0.732;
 	TVector3 transferPol(-0.2, 0.0, 0.1);
+	//TVector3 transferPol(0.0, 0.0, 0.5);
+	
 	
 	Double_t hyperon_mass, W_min, W_max, Egam_min, Egam_max;
 	
@@ -224,16 +226,17 @@ void genHyperon(TString HypName = "lambda", Double_t beamPol = -1, Int_t numEven
 	//Three vectors
 	TVector3 vecBoost_CMtoLab, vecBoost_HeltoCM, vecPrimaryVertex, vecSecondaryVertex;
 	
-	TF1 *fDecay = new TF1("fDecay", "1 + [0]*[1]*x",-1,1);
-	fDecay->SetParameter(0, decayAlpha);
-	fDecay->SetParameter(1, transferPol.Mag());
+	TF1 *fDecay = new TF1("fDecay", "1 - [0]*[1]*[2]*x",-1,1);
+	fDecay->SetParameter(0, beamPol);
+	fDecay->SetParameter(1, decayAlpha);
+	fDecay->SetParameter(2, transferPol.Mag());
 	
 	TF1 *fGamma = new TF1("fGamma", Gamma, 0, 20, 3);
 
 	//Event Loop		
 	for(int i = 0; i < numEvents; i++){
 		//do-while caps pion lab phase space for efficiency		
-		do{
+		//do{
 			numThrownEvents++;
 			
 			//Throw Flat Angles
@@ -243,7 +246,8 @@ void genHyperon(TString HypName = "lambda", Double_t beamPol = -1, Int_t numEven
 			W2 = std::pow(proton_mass,2) + 2*proton_mass*fEgam->GetRandom();
 			
 			Q2_max = (std::pow(W_max,2) - W2)/(1.0 + 0.5*proton_mass/beamE);
-			fGamma->SetRange(0,Q2_max);
+			//fGamma->SetRange(0,Q2_max);
+			fGamma->SetRange(0,1.0);
 			fGamma->SetParameter(0,W2);
 			fGamma->SetParameter(1,beamE);
 			fGamma->SetParameter(2,W_max);
@@ -257,11 +261,8 @@ void genHyperon(TString HypName = "lambda", Double_t beamPol = -1, Int_t numEven
 			
 			//Set Helicity Frame 4-vectors
 			phi_p = 2*TMath::Pi()*(r.Rndm() - 0.5);
-			theta_p_prime = acos(fDecay->GetRandom());
-			theta_p = theta_p_prime + transferPol.Theta();
-			
-			//----To-Do: rotate theta to helicity frame proper
-			
+			theta_p = acos(fDecay->GetRandom());
+			//theta_p = theta_p + transferPol.Theta();
 			
 			//boost Helicity 4-vectors to CM and set other CM 4-vectors
 			phi_K = 2*TMath::Pi()*(r.Rndm() - 0.5);
@@ -271,6 +272,7 @@ void genHyperon(TString HypName = "lambda", Double_t beamPol = -1, Int_t numEven
 			
 			// Set Helicity 4-vectors
 			vecRecoilProton_Hel.SetPxPyPzE(helMomentum*cos(phi_p)*sin(theta_p),helMomentum*sin(phi_p)*sin(theta_p),helMomentum*cos(theta_p),proton_helE);
+			vecRecoilProton_Hel.RotateY(transferPol.Theta());
 			vecPion_Hel.SetE(pion_helE);
 			vecPion_Hel.SetVect(-1*vecRecoilProton_Hel.Vect());
 			
@@ -314,11 +316,11 @@ void genHyperon(TString HypName = "lambda", Double_t beamPol = -1, Int_t numEven
 			hQ2_all->Fill(Q2);
 			hW2_all->Fill(W2);
 			hCosThetaK_W2_all->Fill(vecKaon_CM.CosTheta(),W2);
-			hCosThetaPi_P_Hel_all->Fill(vecPion_Hel.CosTheta(),vecPion_CM.P());
+			hCosThetaPi_P_Hel_all->Fill(vecPion_Hel.CosTheta(),vecPion_Hel.P());
 			hCosThetaPi_P_CM_all->Fill(vecPion_CM.CosTheta(),vecPion_CM.P());
 			hcosThetaPi_P_Lab_all->Fill(vecPion_Lab.CosTheta(),vecPion_Lab.P());
 									
-		}while(vecPion_Lab.Theta() > maxPionTheta_Lab);	
+		//}while(vecPion_Lab.Theta() > maxPionTheta_Lab);	
 		
 		//Sample Target Vertex
 		vecPrimaryVertex.SetXYZ(0,0,-5445);
@@ -338,7 +340,7 @@ void genHyperon(TString HypName = "lambda", Double_t beamPol = -1, Int_t numEven
 		hCosThetaPi_P_CM_cut->Fill(vecPion_CM.CosTheta(),vecPion_CM.P());
 		hcosThetaPi_P_Lab_cut->Fill(vecPion_Lab.CosTheta(),vecPion_Lab.P());
 			
-		newev->A = cos(theta_p);
+		newev->A = vecPion_Hel.CosTheta();
 		newev->Am = vecPion_CM.CosTheta();
 		newev->xs = vecPion_Lab.CosTheta();
 		newev->Q2 = Q2;
